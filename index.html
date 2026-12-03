@@ -49,7 +49,7 @@ display: flex; justify-content: center;
 .calc-in { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .mode-toggle {
 display: grid;
-grid-template-columns: 1fr 1fr;
+grid-template-columns: 1fr 1fr 1fr;
 border: 1px solid var(--border2);
 border-radius: 2px;
 overflow: hidden;
@@ -371,7 +371,47 @@ font-size: 12px;
 font-weight: 500;
 color: var(--red);
 }
-.ppt-warn.visible { display: flex; }
+.ppt-warn.visible { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.5; }
+.deck-drop {
+display: block;
+margin-top: 12px;
+padding: 14px 12px;
+border: 1px dashed var(--border2);
+border-radius: 2px;
+font-family: var(--sans);
+font-size: 12px;
+font-weight: 500;
+letter-spacing: 0;
+text-transform: none;
+color: var(--muted);
+cursor: pointer;
+transition: all 0.15s;
+}
+.deck-drop:hover, .deck-drop.over { border-color: var(--accent); color: var(--text); }
+.deck-drop.loaded { border-style: solid; color: var(--text); }
+.detail-card.wide { grid-column: 1 / -1; }
+.detail-card.wide .detail-line { font-family: var(--sans); font-size: 13px; color: var(--text); line-height: 1.5; }
+.detail-card.wide .detail-line + .detail-line { margin-top: 6px; }
+#deck-extra { display: none; }
+#deck-extra.visible { display: block; }
+.deck-note { font-family: var(--sans); font-size: 12px; color: var(--muted); line-height: 1.6; margin-bottom: 10px; }
+.canvas-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.canvas-chip {
+background: var(--panel);
+border: 1px solid var(--border2);
+border-radius: 2px;
+color: var(--text);
+font-family: var(--mono);
+font-size: 13px;
+padding: 8px 10px;
+cursor: pointer;
+transition: all 0.15s;
+}
+.canvas-chip:hover { border-color: var(--accent); color: var(--accent); }
+.canvas-chip.native { border-color: rgba(231,48,42,0.6); }
+.canvas-chip span { font-family: var(--sans); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
+.known-row input[type="text"] { font-size: 20px; padding: 10px 12px; }
+.known-out { font-family: var(--mono); font-size: 15px; color: var(--text); text-align: center; margin-top: 10px; min-height: 20px; }
 .section-label {
 font-family: var(--sans);
 font-size: 10px;
@@ -997,6 +1037,7 @@ text-transform: uppercase; color: var(--emf);
 <div class="mode-toggle">
 <button class="mode-btn active" id="btn-pixel" onclick="setMode('pixel')">Pixels</button>
 <button class="mode-btn" id="btn-physical" onclick="setMode('physical')">Physical</button>
+<button class="mode-btn" id="btn-deck" onclick="setMode('deck')">From Deck</button>
 </div>
 <div id="panel-pixel">
 <div class="input-row">
@@ -1029,6 +1070,29 @@ text-transform: uppercase; color: var(--emf);
 Physical size derives aspect ratio only &middot; PPT anchored to 19.05cm height
 </p>
 </div>
+<div id="panel-deck" style="display:none">
+<div class="unit-toggle" style="margin-bottom:12px">
+<button class="unit-btn active" id="dunit-cm" onclick="setDeckUnit('cm')">Centimetres</button>
+<button class="unit-btn" id="dunit-in" onclick="setDeckUnit('in')">Inches</button>
+</div>
+<div class="input-row">
+<div class="input-group">
+<label id="deck-w-label">Slide Width (cm)</label>
+<input type="text" id="deck-w" placeholder="33.867" inputmode="decimal" autocomplete="off">
+</div>
+<div class="input-group">
+<label id="deck-h-label">Slide Height (cm)</label>
+<input type="text" id="deck-h" placeholder="19.05" inputmode="decimal" autocomplete="off">
+</div>
+</div>
+<label class="deck-drop" id="deck-drop">
+<input type="file" id="deck-file" accept=".pptx,.ppsx,.potx,.pptm,.key" hidden>
+<span id="deck-drop-text">Or drop a .pptx or .key here to read its exact slide size</span>
+</label>
+<p style="font-family:var(--sans);font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6;text-align:center">
+Works a supplied deck&rsquo;s slide size back to a ratio and the pixel sizes it could be &middot; nothing is uploaded
+</p>
+</div>
 <div class="mini-options" id="mini-options">
 <div class="mini-group">
 <div class="mini-label">Colour Depth</div>
@@ -1057,7 +1121,7 @@ Physical size derives aspect ratio only &middot; PPT anchored to 19.05cm height
 <button class="calc-btn" onclick="calculate()">Calculate</button>
 </div>
 <div class="result-hero empty" id="result-hero">
-<div class="result-hero-label">Slide Size</div>
+<div class="result-hero-label" id="hero-label">Slide Size</div>
 <div class="result-cm-row">
 <div class="result-box">
 <div class="result-box-label">Width (cm)</div>
@@ -1097,12 +1161,28 @@ Physical size derives aspect ratio only &middot; PPT anchored to 19.05cm height
 Share these dimensions
 </button>
 <div class="share-toast" id="share-toast">Link copied to clipboard</div>
-<div class="ppt-warn" id="ppt-warn">
-Width exceeds PPT maximum (142.24cm / 56in). Consider working at reduced scale.
-</div>
+<div class="ppt-warn" id="ppt-warn"></div>
 <div id="details-section" style="display:none">
 <div class="section-label">Details</div>
 <div class="details-grid" id="details-grid"></div>
+</div>
+<div id="deck-extra">
+<div class="section-label">Likely Canvases</div>
+<div class="deck-note" id="canvas-note"></div>
+<div class="canvas-chips" id="canvas-chips"></div>
+<div class="section-label" style="margin-top:18px">Known Dimension</div>
+<div class="deck-note">If you know one side of the real canvas in pixels, enter it to get the other.</div>
+<div class="input-row known-row">
+<div class="input-group">
+<label>Known Width (px)</label>
+<input type="text" id="known-w" placeholder="-" inputmode="decimal" autocomplete="off">
+</div>
+<div class="input-group">
+<label>Known Height (px)</label>
+<input type="text" id="known-h" placeholder="-" inputmode="decimal" autocomplete="off">
+</div>
+</div>
+<div class="known-out" id="known-out"></div>
 </div>
 <button class="secondary-toggle-btn" onclick="toggleSecondary()">
 Presets <span class="sec-arrow" id="sec-arrow">&#9660;</span>
@@ -1261,25 +1341,50 @@ Standard Presets Reference
 <span><a href="mailto:slidesize@aegfx.com">slidesize@aegfx.com</a></span>
 <span>Built with Claude (Anthropic)</span>
 <div class="footer-sep"></div>
-<span>PowerPoint max dims: 142.24cm x 142.24cm (56in x 56in)</span>
+<span>PowerPoint limits: 2.54cm to 142.24cm a side (1in to 56in)</span>
 <span>Vertical anchor: 19.05cm (7.5in)</span>
 <a class="footer-brand" href="https://aegfx.com" target="_blank" rel="noopener" title="AEGFX"><img src="aegfx-logo-reversed.svg" alt="AEGFX" width="121" height="28"></a>
 </footer>
 <script src="shared.js"></script>
+<script src="calc-core.js"></script>
 <script>
 var mode = 'pixel';
+var deckUnit = 'cm';
+var deckExact = null;   /* exact size from a dropped file, cleared when the boxes are edited */
+var lastDeck = null;
 var physUnit = 'm';
-var PPT_H_CM = 19.05;
-var PPT_H_IN = 7.5;
-var PPT_MAX_IN = 56;
 var toastTimer = null;
 function setMode(m) {
 mode = m;
 document.getElementById('btn-pixel').classList.toggle('active', m === 'pixel');
 document.getElementById('btn-physical').classList.toggle('active', m === 'physical');
 document.getElementById('panel-pixel').style.display = m === 'pixel' ? '' : 'none';
+document.getElementById('btn-deck').classList.toggle('active', m === 'deck');
 document.getElementById('panel-physical').style.display = m === 'physical' ? '' : 'none';
+document.getElementById('panel-deck').style.display = m === 'deck' ? '' : 'none';
 document.getElementById('mini-options').style.display = m === 'pixel' ? '' : 'none';
+}
+function setDeckUnit(u) {
+if (u !== 'in') u = 'cm';
+if (u !== deckUnit) {
+/* Convert what is already typed so the numbers keep meaning the same size. */
+['deck-w', 'deck-h'].forEach(function(id) {
+var el = document.getElementById(id);
+var v = parseMath(el.value);
+if (!(v > 0)) return;
+el.value = u === 'in' ? SSCalc.trimNum(v / 2.54, 4) : SSCalc.trimNum(v * 2.54, 3);
+});
+}
+deckUnit = u;
+document.getElementById('dunit-cm').classList.toggle('active', u === 'cm');
+document.getElementById('dunit-in').classList.toggle('active', u === 'in');
+document.getElementById('deck-w-label').textContent = 'Slide Width (' + u + ')';
+document.getElementById('deck-h-label').textContent = 'Slide Height (' + u + ')';
+}
+function modeIds() {
+if (mode === 'physical') return ['phys-w', 'phys-h'];
+if (mode === 'deck') return ['deck-w', 'deck-h'];
+return ['px-w', 'px-h'];
 }
 function setUnit(u) {
 physUnit = u;
@@ -1308,18 +1413,6 @@ var el = document.getElementById(id);
 var v = parseMath(el.value);
 el.classList.toggle('input-error', isNaN(v) && el.value.trim() !== '');
 return v;
-}
-function gcd(a, b) {
-a = Math.round(a); b = Math.round(b);
-while (b) { var t = b; b = a % b; a = t; }
-return a;
-}
-function aspectInteger(w, h) {
-var g = gcd(Math.round(w), Math.round(h));
-return (Math.round(w) / g) + ':' + (Math.round(h) / g);
-}
-function aspectDecimal(w, h) {
-return '(' + (w / h).toFixed(2) + ':1)';
 }
 function stdName(px) {
 if (px >= 33000000) return '8K';
@@ -1350,8 +1443,32 @@ if (lw > 72) lw = 72;
 logo.style.width = lw + 'px';
 }
 function updatePreviewRatio(w, h) {
-document.getElementById('ratio-integer').textContent = aspectInteger(w, h);
-document.getElementById('ratio-decimal').textContent = aspectDecimal(w, h);
+/* Worked from the real values. Rounding them first is what once turned 4.9993:1 into 71:14. */
+var lab = SSCalc.ratioLabel(w, h);
+document.getElementById('ratio-integer').textContent = lab.text || lab.decimalText;
+document.getElementById('ratio-decimal').textContent = lab.text ? '(' + lab.decimalText + ')' : '';
+}
+function showWarn(msgs) {
+var el = document.getElementById('ppt-warn');
+el.innerHTML = msgs.map(function(m) { return '<div>' + m + '</div>'; }).join('');
+el.classList.toggle('visible', msgs.length > 0);
+}
+function showHero(label, wCm, hCm, wIn, hIn) {
+var hero = document.getElementById('result-hero');
+hero.classList.remove('empty', 'fired');
+void hero.offsetWidth;
+hero.classList.add('fired');
+document.getElementById('hero-label').textContent = label;
+document.getElementById('rh-w').textContent = wCm.toFixed(2);
+document.getElementById('rh-h').textContent = hCm.toFixed(2);
+document.getElementById('rh-win').textContent = wIn.toFixed(2);
+document.getElementById('rh-hin').textContent = hIn.toFixed(2);
+}
+function showShare(rawW, rawH) {
+var shareBtn = document.getElementById('share-btn');
+shareBtn.dataset.url = buildShareURL(rawW, rawH);
+shareBtn.classList.add('visible');
+document.getElementById('share-toast').classList.remove('visible');
 }
 function buildShareURL(rawW, rawH) {
 var base = window.location.href.split('?')[0].split('#')[0];
@@ -1361,6 +1478,7 @@ var p = '?mode=' + encodeURIComponent(mode);
 p += '&w=' + encodeURIComponent(rawW);
 p += '&h=' + encodeURIComponent(rawH);
 if (mode === 'physical') p += '&unit=' + encodeURIComponent(physUnit);
+if (mode === 'deck') p += '&unit=' + encodeURIComponent(deckUnit);
 p += '&fps=' + encodeURIComponent(fps);
 p += '&bits=' + encodeURIComponent(bits);
 return base + p;
@@ -1394,6 +1512,8 @@ toastTimer = setTimeout(function() { toast.classList.remove('visible'); }, 3000)
 }
 function calculate() {
 var w, h, rawW, rawH;
+if (mode === 'deck') { calculateDeck(); return; }
+document.getElementById('deck-extra').classList.remove('visible');
 if (mode === 'pixel') {
 w = getVal('px-w');
 h = getVal('px-h');
@@ -1415,25 +1535,36 @@ w = rawW * mult; h = rawH * mult;
 var fps = parseFloat(document.getElementById('fps').value) || 25;
 var bits = parseFloat(document.getElementById('bit-depth').value) || 8;
 var ratio = w / h;
-var pptW_cm = PPT_H_CM * ratio;
-var pptH_cm = PPT_H_CM;
-var pptW_in = PPT_H_IN * ratio;
-var pptH_in = PPT_H_IN;
-document.getElementById('ppt-warn').classList.toggle('visible', pptW_in > PPT_MAX_IN);
-var hero = document.getElementById('result-hero');
-hero.classList.remove('empty', 'fired');
-void hero.offsetWidth;
-hero.classList.add('fired');
-document.getElementById('rh-w').textContent = pptW_cm.toFixed(2);
-document.getElementById('rh-h').textContent = pptH_cm.toFixed(2);
-document.getElementById('rh-win').textContent = pptW_in.toFixed(2);
-document.getElementById('rh-hin').textContent = pptH_in.toFixed(2);
+/* PowerPoint only holds sides from 2.54cm to 142.24cm, so the 19.05cm anchor
+   gives way once the ratio pushes the other side out of that range. */
+var fit = SSCalc.fitSlide(ratio);
+var warns = [];
+var heroLabel = 'Slide Size';
+if (mode === 'pixel' && (w !== Math.round(w) || h !== Math.round(h))) {
+warns.push('Pixel sizes are normally whole numbers. If these are the slide dimensions of a deck, use From Deck.');
+}
+if (fit.status === 'width-capped') {
+warns.push('Wider than 7.47:1, so the slide is pinned at PowerPoint&rsquo;s 142.24cm maximum width and the height drops below the usual 19.05cm.');
+} else if (fit.status === 'height-capped') {
+warns.push('Narrower than 1:7.5, so the slide is pinned at PowerPoint&rsquo;s 142.24cm maximum height.');
+} else if (fit.status === 'too-wide' || fit.status === 'too-tall') {
+var wide = fit.status === 'too-wide';
+var each = '';
+if (mode === 'pixel') {
+var sw = wide ? w / fit.sections : w, sh = wide ? h : h / fit.sections;
+var whole = sw === Math.round(sw) && sh === Math.round(sh);
+each = ' of ' + (whole ? '' : 'about ') + Math.round(sw) + ' &times; ' + Math.round(sh) + 'px each';
+}
+warns.push((wide ? ratio.toFixed(2) + ':1' : '1:' + (1 / ratio).toFixed(2)) + ' is beyond the ' + (wide ? '56:1' : '1:56') +
+' limit of a PowerPoint slide (142.24cm by 2.54cm). It cannot be one slide.');
+warns.push('Split it into ' + fit.sections + ' slides ' + (wide ? 'side by side' : 'stacked') + each + '. The slide size shown is for each one.');
+heroLabel = 'Slide Size (each of ' + fit.sections + ')';
+}
+showWarn(warns);
+showHero(heroLabel, fit.wCm, fit.hCm, fit.wIn, fit.hIn);
 updatePreviewShape(w, h);
 updatePreviewRatio(w, h);
-var shareBtn = document.getElementById('share-btn');
-shareBtn.dataset.url = buildShareURL(rawW, rawH);
-shareBtn.classList.add('visible');
-document.getElementById('share-toast').classList.remove('visible');
+showShare(rawW, rawH);
 var totalPx = mode === 'pixel' ? w * h : null;
 var mpx = totalPx ? (totalPx / 1e6).toFixed(2) : '-';
 var gb = totalPx ? ((w * h * fps * bits) / 8e9).toFixed(4) : '-';
@@ -1451,6 +1582,155 @@ document.getElementById('details-grid').innerHTML =
 '<div class="detail-sub">' + gbLabel + '</div>' +
 '</div>';
 }
+function detailCard(label, value, sub) {
+return '<div class="detail-card">' +
+'<div class="detail-label">' + label + '</div>' +
+'<div class="detail-value" style="font-size:17px">' + value + '</div>' +
+'<div class="detail-sub">' + sub + '</div>' +
+'</div>';
+}
+function calculateDeck() {
+var rawW = getVal('deck-w');
+var rawH = getVal('deck-h');
+if (isNaN(rawW) || isNaN(rawH) || rawW <= 0 || rawH <= 0) {
+alert('Enter the slide width and height from the deck, or drop the deck itself.');
+return;
+}
+var k = deckUnit === 'cm' ? 1 / 2.54 : 1;
+var wIn, hIn, tol;
+if (deckExact) {
+wIn = deckExact.wIn; hIn = deckExact.hIn; tol = 1e-5;
+} else {
+wIn = rawW * k; hIn = rawH * k;
+tol = Math.max(SSCalc.typedTolerance(document.getElementById('deck-w').value),
+SSCalc.typedTolerance(document.getElementById('deck-h').value)) * k;
+}
+var d = SSCalc.analyseDeck(wIn, hIn, tol);
+lastDeck = d;
+showWarn([]);
+showHero('Slide Size', d.wCm, d.hCm, d.wIn, d.hIn);
+updatePreviewShape(wIn, hIn);
+updatePreviewRatio(wIn, hIn);
+showShare(rawW, rawH);
+var f = SSCalc.fmtPx;
+var lines = d.flags.length ? d.flags : ['Nothing unusual about this size. Only the ratio is certain, the pixel sizes below are the candidates.'];
+document.getElementById('details-section').style.display = '';
+document.getElementById('details-grid').innerHTML =
+detailCard('At 96 per inch', f(d.px96.w) + ' &times; ' + f(d.px96.h), 'Pixels &middot; PowerPoint on Windows') +
+detailCard('At 72 per inch', f(d.pt72.w) + ' &times; ' + f(d.pt72.h), 'Points &middot; Keynote and Mac') +
+'<div class="detail-card wide"><div class="detail-label">Reading</div>' +
+lines.map(function(t) { return '<div class="detail-line">' + SS.esc(t) + '</div>'; }).join('') + '</div>';
+var chips = document.getElementById('canvas-chips');
+var note = document.getElementById('canvas-note');
+if (d.canvases.length) {
+note.textContent = 'Whole-pixel canvases at ' + d.label.p + ':' + d.label.q + '. Pick one to load it into Pixels.';
+chips.innerHTML = d.canvases.map(function(c) {
+return '<button class="canvas-chip' + (c.native ? ' native' : '') + '" onclick="fillPixels(' + c.w + ',' + c.h + ')">' +
+c.w + ' &times; ' + c.h + (c.native ? '<span>native</span>' : '') + '</button>';
+}).join('');
+} else {
+note.textContent = 'No clean ratio here, so there is no obvious canvas. A known width or height below will pin it down.';
+chips.innerHTML = '';
+}
+document.getElementById('deck-extra').classList.add('visible');
+updateKnown();
+}
+function updateKnown(edited) {
+var wEl = document.getElementById('known-w'), hEl = document.getElementById('known-h');
+if (edited === 'w') hEl.value = '';
+if (edited === 'h') wEl.value = '';
+var out = document.getElementById('known-out');
+out.textContent = '';
+if (!lastDeck) return;
+var kw = parseMath(wEl.value), kh = parseMath(hEl.value);
+var r = SSCalc.solveKnown(lastDeck.label, kw > 0 ? kw : 0, kh > 0 ? kh : 0);
+if (!r) return;
+var f = SSCalc.fmtPx;
+var txt = f(r.w) + ' \u00d7 ' + f(r.h);
+if (f(r.w) !== String(Math.round(r.w)) || f(r.h) !== String(Math.round(r.h))) {
+txt += '  (nearest whole ' + Math.round(r.w) + ' \u00d7 ' + Math.round(r.h) + ')';
+}
+out.textContent = txt;
+}
+function setDeckSize(wIn, hIn, name) {
+var cmMode = deckUnit === 'cm';
+document.getElementById('deck-w').value = cmMode ? SSCalc.trimNum(wIn * 2.54, 3) : SSCalc.trimNum(wIn, 4);
+document.getElementById('deck-h').value = cmMode ? SSCalc.trimNum(hIn * 2.54, 3) : SSCalc.trimNum(hIn, 4);
+deckExact = { wIn: wIn, hIn: hIn };
+var drop = document.getElementById('deck-drop');
+drop.classList.add('loaded');
+document.getElementById('deck-drop-text').textContent = 'Read from ' + name;
+calculate();
+}
+function loadScriptOnce(src) {
+loadScriptOnce.cache = loadScriptOnce.cache || {};
+if (loadScriptOnce.cache[src]) return loadScriptOnce.cache[src];
+loadScriptOnce.cache[src] = new Promise(function(res, rej) {
+var sc = document.createElement('script');
+sc.src = src;
+sc.onload = res;
+sc.onerror = function() { rej(new Error(src + ' failed to load')); };
+document.head.appendChild(sc);
+});
+return loadScriptOnce.cache[src];
+}
+/* Read the stored slide size straight from the file. PowerPoint keeps it in EMU
+   (914400 to the inch), Keynote in points, so neither has the dialog's rounding. */
+function loadDeckFile(file) {
+if (!file) return;
+var text = document.getElementById('deck-drop-text');
+var drop = document.getElementById('deck-drop');
+drop.classList.remove('loaded');
+text.textContent = 'Reading ' + file.name;
+var job;
+if (/\.key$/i.test(file.name)) {
+job = loadScriptOnce('key-inspect.js').then(function() { return KI.openSource(file); })
+.then(function(src) { return KI.inspect(src); })
+.then(function(rep) {
+if (!rep.slideSize || !(rep.slideSize.width > 0)) throw new Error('no slide size');
+return { wIn: rep.slideSize.width / 72, hIn: rep.slideSize.height / 72 };
+});
+} else {
+job = SS.loadJSZip().then(function(JSZip) { return JSZip.loadAsync(file); })
+.then(function(zip) {
+var f = zip.file('ppt/presentation.xml');
+if (!f) throw new Error('not a PowerPoint file');
+return f.async('string');
+})
+.then(function(xml) {
+var tag = /<(?:\w+:)?sldSz\b[^>]*>/.exec(xml);
+var cx = tag && /\bcx="(\d+)"/.exec(tag[0]);
+var cy = tag && /\bcy="(\d+)"/.exec(tag[0]);
+if (!cx || !cy) throw new Error('no slide size');
+return { wIn: cx[1] / 914400, hIn: cy[1] / 914400 };
+});
+}
+job.then(function(sz) { setDeckSize(sz.wIn, sz.hIn, file.name); })
+.catch(function() { text.textContent = 'Could not read a slide size from ' + file.name + '. Type the numbers in instead.'; });
+}
+(function wireDeck() {
+var drop = document.getElementById('deck-drop');
+var input = document.getElementById('deck-file');
+input.addEventListener('change', function() { loadDeckFile(input.files[0]); input.value = ''; });
+['dragenter', 'dragover'].forEach(function(ev) {
+drop.addEventListener(ev, function(e) { e.preventDefault(); drop.classList.add('over'); });
+});
+['dragleave', 'drop'].forEach(function(ev) {
+drop.addEventListener(ev, function(e) { e.preventDefault(); drop.classList.remove('over'); });
+});
+drop.addEventListener('drop', function(e) {
+if (e.dataTransfer && e.dataTransfer.files.length) loadDeckFile(e.dataTransfer.files[0]);
+});
+['deck-w', 'deck-h'].forEach(function(id) {
+document.getElementById(id).addEventListener('input', function() {
+deckExact = null;
+drop.classList.remove('loaded');
+document.getElementById('deck-drop-text').textContent = 'Or drop a .pptx or .key here to read its exact slide size';
+});
+});
+document.getElementById('known-w').addEventListener('input', function() { updateKnown('w'); });
+document.getElementById('known-h').addEventListener('input', function() { updateKnown('h'); });
+})();
 function toggleSecondary() {
 document.getElementById('secondary-panel').classList.toggle('open');
 document.getElementById('sec-arrow').classList.toggle('open');
@@ -1468,10 +1748,15 @@ var h = params.get('h');
 var u = params.get('unit') || 'm';
 var fps = params.get('fps') || '25';
 var bits = params.get('bits') || '8';
+if (m !== 'physical' && m !== 'deck') m = 'pixel';
 setMode(m);
 if (m === 'pixel') {
 document.getElementById('px-w').value = w;
 document.getElementById('px-h').value = h;
+} else if (m === 'deck') {
+setDeckUnit(u === 'in' ? 'in' : 'cm');
+document.getElementById('deck-w').value = w;
+document.getElementById('deck-h').value = h;
 } else {
 setUnit(u);
 document.getElementById('phys-w').value = w;
@@ -1510,14 +1795,13 @@ link.href = '/photo-montage.html?w=' + w + '&h=' + h + '&fps=' + encodeURICompon
    /media-extractor.html, /deck-report.html and /vt-inspector.html.
    This landing page is a launchpad for them, not an inline host. */
 
-['px-w', 'px-h', 'phys-w', 'phys-h'].forEach(function(id) {
+['px-w', 'px-h', 'phys-w', 'phys-h', 'deck-w', 'deck-h'].forEach(function(id) {
 var el = document.getElementById(id);
 if (!el) return;
 el.addEventListener('blur', function() {
-var wId = mode === 'pixel' ? 'px-w' : 'phys-w';
-var hId = mode === 'pixel' ? 'px-h' : 'phys-h';
-var w = parseMath(document.getElementById(wId).value);
-var h = parseMath(document.getElementById(hId).value);
+var ids = modeIds();
+var w = parseMath(document.getElementById(ids[0]).value);
+var h = parseMath(document.getElementById(ids[1]).value);
 if (w > 0 && h > 0) calculate();
 });
 });
