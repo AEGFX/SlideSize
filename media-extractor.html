@@ -147,6 +147,15 @@ position: relative;
 }
 .tile:hover { border-color: var(--md); transform: translateY(-1px); }
 .tile.selected { border-color: var(--md); box-shadow: 0 0 0 1px var(--md); }
+.tile { user-select: none; -webkit-user-select: none; }
+.meta-list { font-family: var(--mono); font-size: 11px; color: var(--label); display: flex; flex-direction: column; gap: 3px; max-height: 40vh; overflow-y: auto; }
+.meta-list div { display: flex; justify-content: space-between; gap: 12px; }
+.meta-list .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-list .s { color: var(--muted); white-space: nowrap; }
+.meta-save:disabled { opacity: 0.55; cursor: not-allowed; }
+.meta-clear { background: none; border: 0; color: var(--muted); font-family: var(--sans); font-size: 11px; cursor: pointer; text-decoration: underline; padding: 0; align-self: center; }
+.meta-clear:hover { color: var(--label); }
+.meta-hint { font-family: var(--sans); font-size: 11px; color: var(--muted); text-align: center; }
 .tile-thumb {
 width: 100%;
 aspect-ratio: 1 / 1;
@@ -305,7 +314,7 @@ display: flex; align-items: center; gap: 10px;
 <p class="intro">
 Drop a <strong>.pptx</strong> or a <strong>.key</strong> and see every embedded asset as a thumbnail with its pixel size. The filenames inside a deck
 are flat and non-descriptive (<code>image1.png</code>, <code>image47.jpg</code>) so this gives you a
-visual way to find the one you need. Click any tile for its metadata and a per-file save, or save the
+visual way to find the one you need. Click any tile for its metadata and a per-file save, Ctrl or Cmd click to pick several and save just those, or save the
 lot into a folder of your choice. Nothing is uploaded, it all runs in your browser.
 </p>
 
@@ -422,7 +431,8 @@ files: [],         /* [{ name, blob, size, ext, type, kind, url, meta, thumbUrl,
 deckBase: '',
 deckExt: 'pptx',
 filter: 'ALL',
-selectedIdx: -1
+selectedIdx: -1,   /* last tile clicked, also the anchor for shift-click */
+sel: {}            /* idx -> true for every selected tile */
 };
 
 /* ---------- drop zone ---------- */
@@ -482,7 +492,7 @@ S.files.forEach(function(f){
 if (f.url) URL.revokeObjectURL(f.url);
 if (f.thumbUrl && f.thumbUrl !== f.url) URL.revokeObjectURL(f.thumbUrl);
 });
-S.files = []; S.selectedIdx = -1; S.filter = 'ALL';
+S.files = []; S.selectedIdx = -1; S.sel = {}; S.filter = 'ALL';
 S.deckExt = ext;
 S.deckBase = file.name.replace(/\.(pptx|key)$/i, '');
 compactDrop(file);
@@ -629,19 +639,29 @@ stage.innerHTML =
 '<div class="manifest" id="manifest">' + chipsHtml + '</div>' +
 '<div class="main">' +
 '<div class="grid" id="grid"></div>' +
-'<div class="meta-panel" id="meta-panel"><div class="meta-empty">Click a tile to see its details.</div></div>' +
+'<div class="meta-panel" id="meta-panel"></div>' +
 '</div>';
 
 document.getElementById('save-all-btn').addEventListener('click', saveAll);
 Array.prototype.forEach.call(document.querySelectorAll('#manifest .chip'), function(chip){
 chip.addEventListener('click', function(){
 S.filter = chip.dataset.f;
+selectedList().forEach(function(i){
+if (S.filter !== 'ALL' && S.files[i].type !== S.filter) delete S.sel[i];
+});
+if (S.selectedIdx >= 0 && !S.sel[S.selectedIdx]) {
+var left = selectedList();
+S.selectedIdx = left.length ? left[left.length - 1] : -1;
+}
 render();
-if (S.selectedIdx >= 0) renderMeta();
 });
 });
 renderGrid();
-if (S.selectedIdx >= 0) renderMeta();
+renderMeta();
+}
+
+function selectedList() {
+return Object.keys(S.sel).map(Number).sort(function(a, b){ return a - b; });
 }
 
 function renderGrid() {
@@ -658,9 +678,28 @@ return tileHtml(x.f, x.i);
 Array.prototype.forEach.call(grid.querySelectorAll('.tile'), function(el){
 el.addEventListener('click', function(ev){
 if (ev.target.closest('.tile-vid-btn')) return;
-S.selectedIdx = parseInt(el.dataset.idx, 10);
-Array.prototype.forEach.call(grid.querySelectorAll('.tile'), function(t){ t.classList.remove('selected'); });
-el.classList.add('selected');
+var idx = parseInt(el.dataset.idx, 10);
+var tiles = Array.prototype.slice.call(grid.querySelectorAll('.tile'));
+if (ev.shiftKey && S.selectedIdx >= 0 && S.sel[S.selectedIdx]) {
+/* range from the last clicked tile to this one, in the order shown */
+var order = tiles.map(function(t){ return parseInt(t.dataset.idx, 10); });
+var a = order.indexOf(S.selectedIdx), b = order.indexOf(idx);
+if (a < 0) a = b;
+if (!(ev.ctrlKey || ev.metaKey)) S.sel = {};
+for (var k = Math.min(a, b); k <= Math.max(a, b); k++) S.sel[order[k]] = true;
+} else if (ev.ctrlKey || ev.metaKey) {
+if (S.sel[idx]) delete S.sel[idx]; else S.sel[idx] = true;
+S.selectedIdx = idx;
+} else {
+S.sel = {};
+S.sel[idx] = true;
+S.selectedIdx = idx;
+}
+if (!S.sel[S.selectedIdx]) {
+var left = selectedList();
+S.selectedIdx = left.length ? left[left.length - 1] : -1;
+}
+tiles.forEach(function(t){ t.classList.toggle('selected', !!S.sel[t.dataset.idx]); });
 renderMeta();
 });
 });
@@ -674,7 +713,7 @@ generateVideoThumb(idx);
 }
 
 function tileHtml(f, idx) {
-var sel = idx === S.selectedIdx ? ' selected' : '';
+var sel = S.sel[idx] ? ' selected' : '';
 var dur = f.meta && f.meta.duration ? '<div class="tile-dur">' + fmtDuration(f.meta.duration) + '</div>' : '';
 var thumb;
 if (f.kind === 'image' && IMAGE_DECODABLE[f.ext]) {
@@ -732,8 +771,16 @@ return '<svg class="ph-icon" viewBox="0 0 24 24" fill="none" stroke="currentColo
 function renderMeta() {
 var panel = document.getElementById('meta-panel');
 if (!panel) return;
+var picked = selectedList();
+if (picked.length > 1) {
+/* a probe finishing must not rebuild the panel (and its Save button) mid-save */
+if (panel.dataset.multi !== picked.join(',')) renderMultiMeta(panel, picked);
+panel.dataset.multi = picked.join(',');
+return;
+}
+panel.dataset.multi = '';
 if (S.selectedIdx < 0 || !S.files[S.selectedIdx]) {
-panel.innerHTML = '<div class="meta-empty">Click a tile to see its details.</div>';
+panel.innerHTML = '<div class="meta-empty">Click a tile to see its details.<br>' + MOD_KEY + ' click to pick several, Shift click for a run.</div>';
 return;
 }
 var f = S.files[S.selectedIdx];
@@ -782,9 +829,35 @@ panel.innerHTML =
 '<div class="meta-table">' +
 rows.map(function(r){ return '<div class="k">' + r[0] + '</div><div class="v">' + r[1] + '</div>'; }).join('') +
 '</div>' +
-'<button class="meta-save" id="meta-save-btn">Save this file</button>';
+'<button class="meta-save" id="meta-save-btn">Save this file</button>' +
+'<div class="meta-hint">' + MOD_KEY + ' click to pick several, Shift click for a run.</div>';
 document.getElementById('meta-save-btn').addEventListener('click', function(){
 download(f.blob, f.name);
+});
+}
+
+var MOD_KEY = /Mac|iPhone|iPad/.test(navigator.platform || '') ? 'Cmd' : 'Ctrl';
+
+function renderMultiMeta(panel, picked) {
+var bytes = 0;
+picked.forEach(function(i){ bytes += S.files[i].size; });
+panel.innerHTML =
+'<div class="meta-name">' + picked.length + ' files selected</div>' +
+'<div class="meta-table"><div class="k">Total size</div><div class="v">' + fmtBytes(bytes) + '</div></div>' +
+'<div class="meta-list">' + picked.map(function(i){
+var f = S.files[i];
+return '<div><span class="n" title="' + esc(f.name) + '">' + esc(f.name) + '</span><span class="s">' + fmtBytes(f.size) + '</span></div>';
+}).join('') + '</div>' +
+'<button class="meta-save" id="meta-save-btn">Save ' + picked.length + ' files</button>' +
+'<button class="meta-clear" id="meta-clear-btn">Clear selection</button>';
+var btn = document.getElementById('meta-save-btn');
+btn.addEventListener('click', function(){
+saveFiles(picked.map(function(i){ return S.files[i]; }), btn);
+});
+document.getElementById('meta-clear-btn').addEventListener('click', function(){
+S.sel = {}; S.selectedIdx = -1;
+Array.prototype.forEach.call(document.querySelectorAll('.tile.selected'), function(t){ t.classList.remove('selected'); });
+renderMeta();
 });
 }
 
@@ -941,8 +1014,12 @@ v.src = f.url;
 /* ---------- save all ---------- */
 
 function saveAll() {
-var btn = document.getElementById('save-all-btn');
-if (!S.files.length) return;
+saveFiles(S.files, document.getElementById('save-all-btn'));
+}
+
+/* Save a list of files. Folder picker where the browser has one, otherwise one download each. */
+function saveFiles(list, btn) {
+if (!list.length) return;
 if (typeof window.showDirectoryPicker === 'function') {
 var oldLabel = btn.innerHTML;
 window.showDirectoryPicker({ mode: 'readwrite' }).then(function(handle){
@@ -951,20 +1028,20 @@ return handle.getDirectoryHandle(S.deckBase + '_media', { create: true });
 btn.disabled = true;
 var done = 0;
 function writeNext(i){
-if (i >= S.files.length) {
+if (i >= list.length) {
 btn.disabled = false;
-btn.innerHTML = 'Saved ' + done + ' ✓';
-setTimeout(function(){ btn.innerHTML = oldLabel; }, 2500);
+btn.innerHTML = 'Saved ' + done + ' \u2713';
+setTimeout(function(){ if (btn.isConnected) btn.innerHTML = oldLabel; }, 2500);
 return Promise.resolve();
 }
-var f = S.files[i];
+var f = list[i];
 return subDir.getFileHandle(f.name, { create: true }).then(function(fh){
 return fh.createWritable();
 }).then(function(ws){
 return ws.write(f.blob).then(function(){ return ws.close(); });
 }).then(function(){
 done++;
-btn.innerHTML = 'Saving ' + done + '/' + S.files.length;
+btn.innerHTML = 'Saving ' + done + '/' + list.length;
 return writeNext(i + 1);
 });
 }
@@ -972,15 +1049,15 @@ return writeNext(0);
 }).catch(function(e){
 if (e && e.name === 'AbortError') return;
 btn.disabled = false;
-sequentialDownload();
+sequentialDownload(list);
 });
 } else {
-sequentialDownload();
+sequentialDownload(list);
 }
 }
 
-function sequentialDownload() {
-S.files.forEach(function(f, i){
+function sequentialDownload(list) {
+list.forEach(function(f, i){
 setTimeout(function(){ download(f.blob, f.name); }, i * 150);
 });
 }
